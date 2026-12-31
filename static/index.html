@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perkalian Matriks Kepadatan Penduduk Jawa Barat</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1b2333;--mu:#667085;--bd:#e3e6ee;--ac:#2f5bea;--c1:#2f5bea;--c2:#e8590c}
+@media(prefers-color-scheme:dark){:root{--bg:#10131a;--card:#181c26;--tx:#e8ebf2;--mu:#98a2b3;--bd:#2a3040;--ac:#6f93ff;--c1:#6f93ff;--c2:#ff8a4c}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+main{max-width:960px;margin:auto;padding:24px 16px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mu);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}label{display:block;font-size:13px;color:var(--mu);margin-bottom:4px}
+select,input{padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+input[type=text]{width:300px;max-width:100%}button{padding:9px 18px;border:0;border-radius:8px;background:var(--ac);color:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.5}table{border-collapse:collapse;width:100%}th,td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--bd)}
+th:first-child,td:first-child{text-align:left}.wrap{overflow-x:auto;max-height:320px}.err{color:#d92d20}.mu{color:var(--mu);font-size:13px}
+svg text{fill:var(--mu);font-size:11px}.leg span{margin-right:16px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+</style></head><body><main>
+<h1>Perkalian Matriks Kepadatan Penduduk Jawa Barat</h1>
+<p class="sub">Iteratif O(n³) vs rekursif Strassen O(n<sup>log₂7</sup>) — Data BPS Jawa Barat 2025 (27 kab/kota)</p>
+
+<div class="card"><div class="row">
+ <div><label>Algoritma</label><select id="mode"><option value="keduanya">Keduanya (bandingkan)</option><option value="iteratif">Iteratif</option><option value="rekursif">Rekursif (Strassen)</option></select></div>
+ <div><label>Ukuran input n (pisahkan koma, maks 256)</label><input type="text" id="sizes" value="1,2,4,8,16,32,64,128"></div>
+  <button id="go">Jalankan</button></div>
+ <p class="mu" id="stat">Matriks D[i][j] = rata-rata kepadatan wilayah i dan j (ribu jiwa/km²); dihitung C = D × D. Untuk n &gt; 27 data wilayah diulang.</p></div>
+
+<div class="card"><b>Tabel running time (ms)</b><div class="wrap"><table id="tbl"><thead><tr><th>n</th><th>Iteratif (ms)</th><th>Rekursif (ms)</th><th>Rasio (rek/iter)</th></tr></thead><tbody></tbody></table></div></div>
+<div class="card"><b>Grafik running time</b><div class="leg mu"><span><i class="dot" style="background:var(--c1)"></i>Iteratif</span><span><i class="dot" style="background:var(--c2)"></i>Rekursif (Strassen)</span></div><div id="chart"></div></div>
+<div class="card"><details><summary><b>Data kepadatan penduduk (BPS 2025)</b></summary><div class="wrap"><table id="data"><thead><tr><th>Wilayah</th><th>Penduduk</th><th>Luas km²</th><th>Kepadatan</th></tr></thead><tbody></tbody></table></div></details></div>
+</main>
+<script>
+const ms=v=>v==null?"-":v.toLocaleString("id-ID",{maximumSignificantDigits:4,maximumFractionDigits:12}), $=s=>document.querySelector(s), f=(x,d=2)=>x==null?"-":x.toLocaleString("id-ID",{maximumFractionDigits:d});
+fetch("/api/data").then(r=>r.json()).then(d=>{$("#data tbody").innerHTML=d.map(x=>`<tr><td>${x.wilayah}</td><td>${f(x.penduduk,0)}</td><td>${f(x.luas)}</td><td>${f(x.kepadatan)}</td></tr>`).join("")});
+$("#go").onclick=async()=>{
+  const b=$("#go");b.disabled=true;$("#stat").className="mu";$("#stat").textContent="Menghitung… (n besar bisa memakan waktu)";
+  try{
+    const sizes=$("#sizes").value.split(",").map(s=>parseInt(s.trim())).filter(n=>!isNaN(n));
+    const r=await fetch("/api/benchmark",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sizes,mode:$("#mode").value})});
+    const j=await r.json(); if(j.error) throw new Error(j.error);
+    $("#tbl tbody").innerHTML=j.hasil.map(x=>`<tr><td>${x.n}</td><td>${ms(x.iteratif_ms)}</td><td>${ms(x.rekursif_ms)}</td><td>${x.iteratif_ms&&x.rekursif_ms?f(x.rekursif_ms/x.iteratif_ms)+"×":"-"}</td></tr>`).join("");
+    draw(j.hasil);$("#stat").textContent="Selesai.";
+  }catch(e){$("#stat").className="err";$("#stat").textContent=e.message}
+  b.disabled=false};
+function draw(h){
+  const W=860,H=320,m={l:60,r:16,t:12,b:36},xs=h.map(x=>x.n),ys=h.flatMap(x=>[x.iteratif_ms,x.rekursif_ms]).filter(v=>v!=null);
+  const xm=Math.max(...xs),ym=Math.max(...ys)||1,X=n=>m.l+(n/xm)*(W-m.l-m.r),Y=v=>H-m.b-(v/ym)*(H-m.t-m.b);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  for(let i=0;i<=4;i++){const v=ym*i/4,y=Y(v);s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="var(--bd)"/><text x="${m.l-6}" y="${y+4}" text-anchor="end">${f(v,ym<10?4:0)}</text>`}
+  xs.forEach(n=>s+=`<text x="${X(n)}" y="${H-m.b+16}" text-anchor="middle">${n}</text>`);
+  s+=`<text x="${W/2}" y="${H-2}" text-anchor="middle">ukuran input n</text><text x="12" y="${H/2}" transform="rotate(-90 12 ${H/2})" text-anchor="middle">ms</text>`;
+  [["iteratif_ms","var(--c1)"],["rekursif_ms","var(--c2)"]].forEach(([k,c])=>{const p=h.filter(x=>x[k]!=null);if(!p.length)return;
+    s+=`<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${p.map(x=>X(x.n)+","+Y(x[k])).join(" ")}"/>`+p.map(x=>`<circle cx="${X(x.n)}" cy="${Y(x[k])}" r="3.5" fill="${c}"><title>n=${x.n}: ${ms(x[k])} ms</title></circle>`).join("")});
+  $("#chart").innerHTML=s+"</svg>"}
+
+</script></body></html>
